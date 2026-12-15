@@ -22,9 +22,52 @@ A web app that replaces the "Daily schedule" Excel sheets. It plans jobs for the
 
 The sidebar shows which mode is active.
 
-## Run it
+## Deploy on Vercel with Neon
 
-Needs [Node.js](https://nodejs.org) 20 or newer.
+### 1. Create the database (Neon)
+
+1. In the [Neon console](https://console.neon.tech), create a project, for example `mquest-scheduler` in the Singapore region (AWS ap-southeast-1).
+2. Click **Connect** and copy the **pooled** connection string. It looks like `postgresql://…-pooler….neon.tech/neondb?sslmode=require`.
+
+You don't need to create tables: the app creates its single `records` table on first use. To check the connection from your PC first, run:
+
+```bash
+DATABASE_URL="postgresql://..." npm run db:setup
+```
+
+### 2. Deploy (Vercel)
+
+1. Push this repository to GitHub.
+2. In Vercel, click **Add New… → Project**, import the repository and keep the defaults. `vercel.json` already sets everything up.
+3. Under **Settings → Environment Variables**, add the variables below, then click **Redeploy**.
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | the Neon pooled connection string (**required**) |
+| `APP_PASSWORD` | a password shared by the team. Strongly recommended: without it, anyone with the link can see and change the schedule. |
+| `SESSION_SECRET` | any long random text. Changing it logs everyone out. |
+| `ANTHROPIC_API_KEY` | optional. Turns on Claude for the AI features. |
+
+You can skip copying `DATABASE_URL` by hand: add Neon from the Vercel **Marketplace** (Storage → Neon). That creates the database and sets `DATABASE_URL` for you; `POSTGRES_URL` also works.
+
+4. Open `https://<your-project>.vercel.app/api/health`. You should see `"database":"neon"`.
+5. Open the app, log in, and go to **Import / backup** to load the Excel schedule.
+
+To load the Excel file from your PC instead:
+
+```bash
+DATABASE_URL="postgresql://..." npm run import -- Schedule.xlsx
+```
+
+How it is put together:
+
+* Vercel serves the pages in `public/` directly.
+* Every `/api/*` request runs the Express app in `api/index.js` as a serverless function. AI calls may take up to 60 seconds.
+* Data is stored in Neon through its serverless HTTP driver. Vercel has no permanent disk, so `DATABASE_URL` is required there.
+
+## Run it on a PC (optional)
+
+Needs [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
 npm install
@@ -34,27 +77,26 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. To make it available to the whole office, run it on a shared PC or server and open `http://<that-pc's-address>:3000` from other computers and phones on the same network.
+Open http://localhost:3000.
+
+* Without `DATABASE_URL`, data is kept in `data/db.json`.
+* To work against Neon instead, copy `.env.example` to `.env` and fill it in. `npm start` reads `.env` automatically.
 
 ### Turn on Claude
 
-Either sign in with the Anthropic CLI:
+Either sign in with the Anthropic CLI (for running on your PC):
 
 ```bash
 ant auth login
 ```
 
-or set an API key from https://platform.claude.com before starting:
-
-```bash
-ANTHROPIC_API_KEY=sk-ant-... npm start
-```
+or set `ANTHROPIC_API_KEY`, from https://platform.claude.com. On Vercel, always use `ANTHROPIC_API_KEY`.
 
 Optional settings:
 
 * `CLAUDE_MODEL`: use a different model.
 * `PORT`: run on a different port.
-* `DATA_DIR`: store data somewhere other than `./data`.
+* `DATA_DIR`: store the local file somewhere other than `./data`.
 * `AI_DISABLED=1`: force the built-in scheduler.
 
 ### Load the current Excel schedule
@@ -76,24 +118,28 @@ How the import reads the file:
 
 ## Where data is kept
 
-Everything is saved in `data/db.json`. That folder is in `.gitignore`, so staff names and client jobs are never pushed to GitHub. Back it up with **Download backup**, or copy the file.
+* **On Vercel:** in Neon Postgres, in one table, `records`. Each record (person, job, call, delay or note) is one row, stored as JSON. Neon keeps its own backups; you can also use **Download backup** in the app.
+* **On a PC without `DATABASE_URL`:** in `data/db.json`. That folder is git-ignored, so staff names and client jobs are never pushed to GitHub.
 
 ## Project layout
 
 ```
-server/index.js        web server and API
+api/index.js           Vercel serverless entry (wraps server/app.js)
+server/app.js          API routes + optional password login
+server/index.js        local server (npm start)
 server/ai.js           Claude prompts + built-in fallback
 server/importExcel.js  Excel template importer
-server/store.js        JSON file storage
+server/store.js        storage: Neon Postgres, or a JSON file when DATABASE_URL is not set
+scripts/db-setup.js    checks the Neon connection and creates the table
 public/js/engine.js    scheduling rules (clashes, overtime, free slots, bring lists), shared by server and browser
 public/js/app.js       the web interface
-test/                  tests (npm test)
+test/                  tests (npm test; set TEST_PG_URL to also test the database code against Postgres)
 ```
 
 Overtime follows the current sheet: weekdays 08:00–17:30, Saturday until 13:30, and Sundays and nights count as OT. Change `WORK_START`, `WORK_END` and `SAT_END` in `public/js/engine.js` to adjust.
 
 ## Not included yet
 
-* No login: anyone who can open the page can edit. Only run it on the office network, or put it behind a login before putting it on the internet.
+* Login is one shared team password (`APP_PASSWORD`). There are no separate accounts or roles yet.
 * Public holidays are not entered automatically. Add them as *leave* jobs.
 * No reminders by WhatsApp or SMS. A good next step is to send each person their part of the daily briefing.

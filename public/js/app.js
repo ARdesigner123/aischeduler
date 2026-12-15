@@ -19,8 +19,36 @@ async function api(path, opts = {}) {
     body: opts.raw ? opts.body : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/api/login') {
+    showLogin();
+    throw new Error('Please log in');
+  }
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
+}
+
+// Shown when the server has APP_PASSWORD set and this browser is not logged in.
+function showLogin() {
+  if ($('#login-form')) return;
+  const { el } = modal({
+    title: 'MQuest AI Scheduler',
+    body: `<form id="login-form"><div class="field"><label>Team password</label><input type="password" id="login-pw" autocomplete="current-password" autofocus></div>
+      <div id="login-err" class="warn-line"></div><button class="btn primary" style="width:100%">Log in</button></form>`,
+  });
+  $('.x', el).remove();
+  $('.modal-bg').replaceWith($('.modal-bg').cloneNode(true)); // drop click-outside-to-close
+  const form = $('#login-form');
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/login', { body: { password: $('#login-pw').value } });
+      $('#modal-root').innerHTML = '';
+      await reload();
+    } catch (err) {
+      $('#login-err').textContent = err.message;
+    }
+  };
+  $('#login-pw').focus();
 }
 async function reload() {
   S = await api('/api/state');
@@ -79,7 +107,9 @@ function render() {
   const openDelays = S.delays.filter((d) => !d.resolved).length;
   $('#count-desk').textContent = openCalls || '';
   $('#count-delays').textContent = openDelays || '';
-  $('#ai-badge').innerHTML = S.ai?.enabled ? `AI: <b>Claude</b><br><span class="muted">${h(S.ai.model)}</span>` : `AI: <b>built-in scheduler</b><br><span class="muted">Add an API key for Claude (see README)</span>`;
+  $('#ai-badge').innerHTML = (S.ai?.enabled ? `AI: <b>Claude</b><br><span class="muted">${h(S.ai.model)}</span>` : `AI: <b>built-in scheduler</b><br><span class="muted">Add an API key for Claude (see README)</span>`)
+    + (S.auth?.passwordProtected ? `<br><a href="#" id="logout" style="color:#93a0b8">Log out</a>` : '');
+  $('#logout')?.addEventListener('click', async (e) => (e.preventDefault(), await api('/api/logout', { body: {} }), location.reload()));
   (VIEWS[view] || dashboard)($('#view'));
 }
 window.addEventListener('hashchange', render);
@@ -690,4 +720,4 @@ $('#command-form').addEventListener('submit', (e) => {
 $('#btn-new-event').onclick = () => openEvent({ date: today() });
 $('#btn-new-call').onclick = () => openRequest();
 
-reload().catch((e) => ($('#view').innerHTML = `<div class="empty">Could not load data: ${h(e.message)}</div>`));
+reload().catch((e) => e.message !== 'Please log in' && ($('#view').innerHTML = `<div class="empty">Could not load data: ${h(e.message)}</div>`));
