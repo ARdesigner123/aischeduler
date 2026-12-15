@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MQuest AI Scheduler</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="logo">MQ</span><div><strong>MQuest</strong><small>AI Scheduler</small></div></div>
+    <nav id="nav">
+      <a data-view="dashboard" href="#dashboard">Dashboard</a>
+      <a data-view="schedule" href="#schedule">Week schedule</a>
+      <a data-view="jobs" href="#jobs">All jobs</a>
+      <a data-view="desk" href="#desk">Staff Desk calls <span class="count" id="count-desk"></span></a>
+      <a data-view="delays" href="#delays">Delays &amp; rework <span class="count danger" id="count-delays"></span></a>
+      <a data-view="team" href="#team">Team</a>
+      <a data-view="notes" href="#notes">Notes &amp; to-do</a>
+      <a data-view="ask" href="#ask">Ask the AI</a>
+      <a data-view="settings" href="#settings">Import / backup</a>
+    </nav>
+    <div class="ai-badge" id="ai-badge"></div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <form id="command-form" class="command">
+        <span class="spark">✦</span>
+        <input id="command-input" autocomplete="off" placeholder="Tell the scheduler… e.g. “Ah Wea and Yong Tack to NLB on Friday 9am-1pm, take out sensor, bring ladder”" />
+        <button class="btn primary" type="submit">Add with AI</button>
+      </form>
+      <button class="btn" id="btn-new-event">+ Job</button>
+      <button class="btn" id="btn-new-call">+ Client call</button>
+    </header>
+    <section id="view"></section>
+  </main>
+
+  <div id="modal-root"></div>
+  <div id="toast"></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
