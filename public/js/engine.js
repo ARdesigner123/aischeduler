@@ -201,6 +201,7 @@ export function suggestSlots({ state, from, days = 14, durationHours = 4, crewSi
 
 // ---------- what to bring ----------
 const KIT = [
+  { match: /heavy|carry|lifting|shift|pallet|crate/i, items: ['Trolley / pallet jack', 'Lifting straps & ropes', 'Moving blankets', 'Safety shoes & work gloves', 'Back support belt', 'Cable ties & tape'] },
   { match: /troubleshoot|sensor|repair|fault|faulty|electric|wiring|flicker|not working|broken|light/i, items: ['Multimeter', 'Laptop + cables', 'Spare sensors / fuses', 'Electrical tape', 'Screwdriver set', 'Torchlight'] },
   { match: /dismantl|remove|take out|unpack|packaging/i, items: ['Screwdriver set', 'Cordless drill', 'Box cutter', 'Trolley', 'Rubbish bags', 'Bubble wrap & tape', 'PPE (gloves, safety shoes)'] },
   { match: /maint|service|check|inspect/i, items: ['Maintenance checklist form', 'Basic toolbox', 'Cleaning kit', 'Spare parts for the unit', 'Camera/phone for before & after photos'] },
@@ -229,7 +230,7 @@ export function inferType(title) {
   if (/troubleshoot|sensor|repair|fault|flicker|not working|broken/.test(t)) return 'troubleshoot';
   if (/install|marking/.test(t)) return 'installation';
   if (/maint|service/.test(t)) return 'maintenance';
-  if (/lorry|deliver|collect|unload|receiving/.test(t)) return 'delivery';
+  if (/lorry|deliver|collect|unload|receiving|carry|heavy|lift|shift/.test(t)) return 'delivery';
   return 'job';
 }
 

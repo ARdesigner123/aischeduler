@@ -7,6 +7,7 @@ import * as store from './store.js';
 import { importWorkbook } from './importExcel.js';
 import * as ai from './ai.js';
 import { suggestItems, suggestSlots } from '../public/js/engine.js';
+import { DEFAULT_CLIENTS } from '../public/js/parser.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -53,7 +54,17 @@ app.post('/api/logout', (req, res) => {
 app.use('/api', (req, res, next) => (loggedIn(req) ? next() : res.status(401).json({ error: 'login required' })));
 
 // ---------- state ----------
-app.get('/api/state', wrap(async () => ({ ...(await store.getState()), ai: ai.aiStatus(), auth: { passwordProtected: !!PASSWORD } })));
+// Fills the Clients page with the built-in client list once (deleting them later is respected).
+async function seedClients(state) {
+  if (state.settings.some((x) => x.id === 'clients-seeded')) return state;
+  const have = new Set(state.clients.map((c) => c.name.toLowerCase()));
+  for (const c of DEFAULT_CLIENTS) if (!have.has(c.name.toLowerCase())) state.clients.push(await store.insert('clients', { id: `cli_${c.short.toLowerCase().replace(/[^a-z0-9]+/g, '')}`, ...c, contact: '', phone: '', notes: '' }));
+  state.settings.push(await store.insert('settings', { id: 'clients-seeded', value: true }));
+  return state;
+}
+const nowMin = (req) => (Number.isFinite(Number(req.body?.nowMin)) ? Number(req.body.nowMin) : new Date().getUTCHours() * 60 + new Date().getUTCMinutes());
+
+app.get('/api/state', wrap(async () => ({ ...(await seedClients(await store.getState())), ai: ai.aiStatus(), auth: { passwordProtected: !!PASSWORD } })));
 
 // ---------- Excel import / backup ----------
 app.post(
@@ -162,7 +173,7 @@ app.post('/api/delays/:id/apply', wrap(async (req) => {
 
 // ---------- AI ----------
 const need = async (col, id, label) => (await store.get(col, id)) || Promise.reject(httpError(404, `${label} not found`));
-app.post('/api/ai/command', wrap(async (req) => ai.parseCommand(await store.getState(), String(req.body?.text || ''), today(req))));
+app.post('/api/ai/command', wrap(async (req) => ai.parseCommand(await store.getState(), String(req.body?.text || ''), today(req), nowMin(req))));
 app.post('/api/ai/plan-request/:id', wrap(async (req) => ai.planRequest(await store.getState(), await need('requests', req.params.id, 'Request'), today(req))));
 app.post('/api/ai/delay-plan/:id', wrap(async (req) => ai.planDelay(await store.getState(), await need('delays', req.params.id, 'Delay'), today(req))));
 app.post('/api/ai/briefing', wrap(async (req) => ai.briefing(await store.getState(), req.body?.date || today(req))));

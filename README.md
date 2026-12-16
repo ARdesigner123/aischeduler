@@ -6,19 +6,21 @@ A web app that replaces the "Daily schedule" Excel sheets. It plans jobs for the
 
 | Area | What you get |
 |---|---|
-| **Week schedule** | Same layout as the Excel sheet: people down the side, days across. Click a space to add a job. Red outline = someone is double-booked, orange = not enough crew, **OT** = overtime. |
-| **Jobs** | Each job has: client and site, date and time, who is going, how many people are needed, a **what-to-bring checklist** (tick items as they are packed), a **completion checklist** and a status. |
-| **Add with AI** (top bar) | Type a plain sentence like *"Ah Wea and Yong Tack to NLB on Friday 9am-1pm, take out sensor, need 2 more people, bring ladder"*. The AI fills in the job form for you to check and save. |
+| **Week schedule** | Same layout as the Excel sheet: people down the side, days across. **Drag a job** to another day or person (with Undo). Click a space to add a job. Red outline = someone is double-booked, orange = not enough crew, **OT** = overtime. Each person shows a workload bar for the week; busy days are shaded darker. Type in the highlight box to find a client's jobs. |
+| **Jobs** | Each job has: client and site (with a 📍 map link), date and time, who is going, how many people are needed, a **what-to-bring checklist** (tick items as they are packed), a **completion checklist** and a status. **Fill crew with free people** picks people who are free at that time. **WhatsApp crew** sends the job details to the crew. |
+| **Add with AI** (top bar, press `/`) | Type a plain sentence like *"Daniel John Bibi Resort World Sentosa 930am. Carry heavy products like gantries the casino basement 1. people needed at least 20"*. A preview shows what was understood while you type. The job gets a short title (*RWS – Carry heavy products (gantries)*), the client and its address, 09:30–12:30, 20 people needed, a bring list, and your full message in the notes. Names not in the Team list get an **＋ Add to team** button. A yellow box lists anything that was guessed (date, end time). |
+| **Clients & sites** | Known clients with their short names (RWS, NLB…) and site addresses. When a message mentions one, the job gets the client name and address automatically. RWS and LASALLE come with addresses; add the others by clicking the card. New clients typed into a job are saved here. |
 | **Staff Desk calls** | Log a client call (client, product to fix, problem, priority, people needed, hours). Click **✦ Schedule** and the AI finds when the right people are free, picks the crew, writes the bring list and a checklist to prevent rework, and books the job. |
 | **Delays & rework** | Report a delay on any job (for example "maintenance not done properly", missing tools, no manpower, site not ready). The AI writes a recovery plan: a follow-up visit with a free crew, other jobs affected, what to fix now, and how to prevent it next time. Charts show the main causes by reason, crew member and client. |
-| **Dashboard** | Today's bookings, overtime hours, unscheduled calls, open delays, and a **Needs attention** list (double bookings, crew shortages, delayed jobs, unclosed jobs). **✦ Today's briefing** lists where each person goes and what to bring, ready to print or send. |
+| **Dashboard** | Today's timeline (tick ✓ when a job is finished), jobs for the next 7 days, overtime hours, unscheduled calls, open delays, and a **Needs attention** list. **✦ Today's briefing** lists where each person goes and what to bring, with a WhatsApp button per person. |
 | **Ask the AI** | Questions like "Who is free tomorrow?" or "What keeps causing delays?". |
 | **Import / backup** | Import the existing Excel file. Download or restore a JSON backup. |
+| **Dark mode and shortcuts** | 🌙 button at the bottom of the sidebar. Press `?` to see keyboard shortcuts: `/` add with AI, `n` new job, `c` client call, `g` then `d`/`w`/`j`/`c` to jump to a page, `←` `→` `t` to move weeks. |
 
 ### How the AI works
 
 * **With a Claude API key**, the app uses Claude (`claude-opus-5-5`) to plan calls, write recovery plans and briefings, read typed sentences and answer questions. Claude receives the team list and the schedule around the dates involved. The built-in engine still checks Claude's suggestions for clashes and offers alternatives.
-* **Without a key**, everything still works using the built-in scheduler. It handles free-slot search, crew ranking by department, skills, past work for the client and weekly workload, bring-list templates, clash and overtime checks, and a simple sentence reader. "Ask the AI" only handles a few fixed questions in this mode.
+* **Without a key**, everything still works using the built-in scheduler. It handles free-slot search, crew ranking by department, skills, past work for the client and weekly workload, bring-list templates, clash and overtime checks, and a sentence reader that understands times like *930am* or *2-5pm*, dates like *tomorrow*, *next Fri* or *5/1*, crew sizes like *at least 20* and client names from the Clients page. "Ask the AI" only handles a few fixed questions in this mode.
 
 The sidebar shows which mode is active.
 

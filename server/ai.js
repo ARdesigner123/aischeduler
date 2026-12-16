@@ -1,6 +1,7 @@
 // AI features. Each function uses Claude when credentials are configured and
 // falls back to the built-in scheduling engine otherwise, so the app always works.
 import Anthropic from '@anthropic-ai/sdk';
+import { parseJobText } from '../public/js/parser.js';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import fs from 'node:fs';
@@ -84,106 +85,45 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
 
 // ---------- 1. natural-language quick add ----------
 const EventDraft = z.object({
-  title: z.string(),
-  client: z.string(),
-  site: z.string(),
+  title: z.string().describe('short job title, max ~6 words, starting with the client short name, e.g. "RWS – Carry gantries to casino"'),
+  client: z.string().describe('client name exactly as in the CLIENTS list when it matches, else empty'),
+  site: z.string().describe('where exactly: location detail + client address, e.g. "Casino Basement 1 · 8 Sentosa Gateway, ..."'),
   type: z.enum(EVENT_TYPES),
   date: z.string().describe('YYYY-MM-DD'),
-  start: z.string().describe('HH:MM'),
-  end: z.string().describe('HH:MM'),
+  start: z.string().describe('HH:MM 24h'),
+  end: z.string().describe('HH:MM 24h'),
   allDay: z.boolean(),
-  assignees: z.array(z.string()).describe('staff IDs'),
+  assignees: z.array(z.string()).describe('staff IDs from the STAFF list only'),
   manpowerRequired: z.number(),
   bring: z.array(z.string()),
   notes: z.string(),
 });
 const CommandResult = z.object({
-  action: z.enum(['create_event', 'create_note', 'unclear']),
-  event: EventDraft.nullable(),
-  note: z.string().nullable(),
-  message: z.string().describe('one short sentence for the user explaining what you understood or what is missing'),
+  event: EventDraft,
+  unknownPeople: z.array(z.string()).describe('people named in the text who are not in the STAFF list'),
+  hints: z.array(z.string()).describe('short notes about anything you had to guess (date, end time, client...)'),
 });
 
-export async function parseCommand(state, text, today = todayISO()) {
+const clientLines = (clients = []) => clients.map((c) => `- ${c.name} (short: ${c.short || c.name}; also called: ${(c.aliases || []).join(', ')})${c.address ? ` | address: ${c.address}` : ''}`).join('\n') || '(none)';
+
+export async function parseCommand(state, text, today = todayISO(), nowMin = 0) {
+  const ctx = { staff: state.staff, clients: state.clients || [], today, nowMin };
+  const local = parseJobText(text, ctx);
+  const done = (r) => ({ action: 'create_event', note: null, message: r.hints.length ? 'Draft ready. Please check the highlighted guesses.' : 'Draft ready. Please check it before saving.', ...r });
   return withFallback(
     async () => {
       const out = await askClaude(
         CommandResult,
-        `Today is ${today} (${DAY_NAMES[dayOfWeek(today)]}).\n${scheduleContext(state, today, addDays(today, 14))}\n\nA user typed this into the scheduler:\n"""${text}"""\n\nTurn it into a calendar event draft (create_event), or a plain to-do note (create_note) when it has no clear time/people, or "unclear". Resolve weekday names to the next such date on or after today. If no time is given use 08:00-17:30. Suggest a practical "bring" list (tools, materials, documents) for jobs. Count manpowerRequired from the text (e.g. "need 2 more people" adds to the named crew).`,
+        `Today is ${today} (${DAY_NAMES[dayOfWeek(today)]}), time now ${fromMin(nowMin)}.\n${scheduleContext(state, today, addDays(today, 14))}\n\nCLIENTS:\n${clientLines(ctx.clients)}\n\nA coordinator typed this (may have typos and no punctuation):\n"""${text}"""\n\nA simple rule-based reader produced this draft; fix anything it got wrong:\n${JSON.stringify(local.event)}\n\nRules: keep the title SHORT (max ~6 words, client short name first); the full original text goes in notes. Match the client to the CLIENTS list (abbreviations like RWS count) and put the specific location (e.g. casino basement 1) plus the client's address in site. Read times like "930am" as 09:30. If no end time, estimate a realistic one from the work. If no date, use today when the start time is still ahead, else the next working day. manpowerRequired = the number of people the text asks for (e.g. "at least 20" -> 20), never less than the people named. Names not in STAFF go in unknownPeople. Give a practical bring list for the actual work.`,
         'low',
       );
-      return out;
+      const known = new Set(state.staff.map((s) => s.id));
+      out.event.assignees = out.event.assignees.filter((id) => known.has(id));
+      out.event.notes = out.event.notes?.includes(text) ? out.event.notes : [text, out.event.notes].filter(Boolean).join('\n');
+      return done({ event: out.event, unknownPeople: out.unknownPeople, hints: out.hints });
     },
-    () => fallbackParse(state, text, today),
+    () => done({ event: local.event, unknownPeople: local.unknownPeople, hints: local.hints }),
   );
-}
-
-function fallbackParse(state, text, today) {
-  const t = text.trim();
-  const lower = t.toLowerCase();
-  const assignees = state.staff.filter((s) => lower.includes(s.name.toLowerCase())).map((s) => s.id);
-
-  let date = null;
-  const iso = t.match(/\b(\d{4}-\d{2}-\d{2})\b/);
-  const dmy = t.match(/\b(\d{1,2})[\s-](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:[\s-](\d{4}))?/i);
-  if (iso) date = iso[1];
-  else if (dmy) {
-    const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-    const y = dmy[3] ? Number(dmy[3]) : Number(today.slice(0, 4));
-    date = `${y}-${String(months.indexOf(dmy[2].toLowerCase()) + 1).padStart(2, '0')}-${String(dmy[1]).padStart(2, '0')}`;
-    if (!dmy[3] && date < today) date = `${y + 1}${date.slice(4)}`;
-  } else if (/\btomorrow\b/.test(lower)) date = addDays(today, 1);
-  else if (/\btoday\b/.test(lower)) date = today;
-  else {
-    const idx = DAY_NAMES.findIndex((d) => lower.includes(d.toLowerCase()));
-    if (idx >= 0) date = addDays(today, (idx - dayOfWeek(today) + 7) % 7);
-  }
-
-  let start = '08:00';
-  let end = '17:30';
-  const range = lower.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|to|until)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
-  const single = lower.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/) || lower.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
-  const hm = (h, m, ap) => {
-    let hh = Number(h);
-    if (ap === 'pm' && hh < 12) hh += 12;
-    if (ap === 'am' && hh === 12) hh = 0;
-    return fromMin(hh * 60 + Number(m || 0));
-  };
-  if (range && !/\d{4}-\d{2}-\d{2}/.test(range[0])) {
-    start = hm(range[1], range[2], range[3] || range[6]);
-    end = hm(range[4], range[5], range[6]);
-  } else if (single) {
-    start = hm(single[1], single[2], single[3]);
-    end = fromMin(Math.min(toMin(start) + 120, 23 * 60 + 30));
-  }
-
-  const bringMatch = t.match(/\b(?:bring|take along|carry)\s+(.+?)(?:\.|$)/i);
-  const bring = bringMatch ? bringMatch[1].split(/,|\band\b/).map((s) => s.trim()).filter(Boolean) : suggestItems(t);
-  const extra = lower.match(/need\s+(\d+)\s+(?:more|additional|extra)/);
-  const title = t
-    .replace(/\b(?:bring|take along|carry)\s+.+$/i, '')
-    .replace(/\bneed\s+\d+\s+(?:more|additional|extra)\s*(?:people|manpower|men|pax)?/i, '')
-    .replace(new RegExp(`\\b(${state.staff.map((s) => s.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '^$'})\\b`, 'gi'), '')
-    .replace(/\b(on|at|to|and|for|this|next|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi, ' ')
-    .replace(/\d{4}-\d{2}-\d{2}|\d{1,2}[\s-](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*([\s-]\d{4})?/gi, '')
-    .replace(/\d{1,2}(:\d{2})?\s*(am|pm)?\s*(-|until)\s*\d{1,2}(:\d{2})?\s*(am|pm)?/gi, '')
-    .replace(/[,+]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  const finalTitle = title ? title[0].toUpperCase() + title.slice(1) : 'New job';
-  if (!date) return { action: 'create_note', event: null, note: t, message: 'No date found, so I saved it as a to-do note. Add a day (e.g. "Friday" or "7 Dec") to make it an event.' };
-  return {
-    action: 'create_event',
-    note: null,
-    message: `Draft for ${prettyDate(date)}. Please check it before saving.`,
-    event: {
-      title: finalTitle,
-      client: inferClient(finalTitle), site: '', type: inferType(t), date, start, end, allDay: false, assignees,
-      manpowerRequired: assignees.length + (extra ? Number(extra[1]) : 0),
-      bring, notes: t,
-    },
-  };
 }
 
 // ---------- 2. schedule a service request (Staff Desk call) ----------

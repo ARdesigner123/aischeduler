@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 
-export const COLLECTIONS = ['staff', 'events', 'requests', 'delays', 'notes'];
+export const COLLECTIONS = ['staff', 'events', 'requests', 'delays', 'notes', 'clients', 'settings'];
 export const newId = (prefix) => `${prefix}_${crypto.randomBytes(5).toString('hex')}`;
 const empty = () => Object.fromEntries(COLLECTIONS.map((c) => [c, []]));
 const stamp = (item, prefix = 'rec') => ({ ...item, id: item.id || newId(prefix), createdAt: item.createdAt || new Date().toISOString() });
