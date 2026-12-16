@@ -49,3 +49,47 @@ test('dates in Singapore formats', () => {
   assert.equal(parse('RWS 5 Jan 9am').event.date, '2027-01-05');
   assert.equal(parse('RWS next monday 9am').event.date, '2026-12-21');
 });
+
+test('start and end times in many ways of writing them', () => {
+  const cases = {
+    'RWS 10am carry gantries, ends at 9 30pm': '10:00-21:30',
+    'RWS carry gantries ends at 9 30pm': '08:30-21:30',
+    'NLB install sensor 930am till 9 30pm': '09:30-21:30',
+    'start 9am end 6pm NLB': '09:00-18:00',
+    'NLB from 9 to 5': '09:00-17:00',
+    'NLB 9-12pm': '09:00-12:00',
+    'NLB 2 to 5pm': '14:00-17:00',
+    'Sony 1400hrs to 1800hrs': '14:00-18:00',
+    'TikTok 9.30am-1pm': '09:30-13:00',
+    'TikTok meet at 8am finish by 5': '08:00-17:00',
+    'TikTok at 9 until 6': '09:00-18:00',
+    'RWS start at 0830 end at 2130': '08:30-21:30',
+    'RWS half past 9 till noon': '09:30-12:00',
+    'RWS 9 30 at night standby': '21:30-22:30',
+    'RWS finish by 9 30pm, 4 hours': '17:30-21:30',
+    'RWS 10am, done by 930pm': '10:00-21:30',
+    'Sony 10am fix 2 to 3 screens': '10:00-13:00',
+  };
+  for (const [text, want] of Object.entries(cases)) {
+    const { event: e } = parse(text);
+    assert.equal(`${e.start}-${e.end}`, want, text);
+  }
+});
+
+test('an end time the user typed is never replaced by a guess', () => {
+  const { event: e, hints, timesGiven } = parse('RWS carry gantries ends at 9 30pm');
+  assert.equal(e.end, '21:30');
+  assert.ok(!hints.some((h) => /No end time/.test(h)));
+  assert.ok(hints.some((h) => /No start time/.test(h)));
+  assert.deepEqual(timesGiven, { start: false, end: true });
+  assert.equal(e.date, '2026-12-16'); // ends tonight, so still today
+});
+
+test('ranges of people, hours and days', () => {
+  assert.equal(parse('need 2 to 3 people at NLB').event.manpowerRequired, 3);
+  assert.equal(parse('RWS 2-3 hours fix gantry 9am').event.end, '12:00');
+  const r = parse('NLB 5-6 Jan install');
+  assert.equal(r.event.date, '2027-01-05');
+  assert.ok(r.hints.some((h) => /2 days/.test(h)));
+  assert.ok(!/\d-/.test(r.event.title));
+});

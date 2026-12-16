@@ -114,11 +114,15 @@ export async function parseCommand(state, text, today = todayISO(), nowMin = 0) 
     async () => {
       const out = await askClaude(
         CommandResult,
-        `Today is ${today} (${DAY_NAMES[dayOfWeek(today)]}), time now ${fromMin(nowMin)}.\n${scheduleContext(state, today, addDays(today, 14))}\n\nCLIENTS:\n${clientLines(ctx.clients)}\n\nA coordinator typed this (may have typos and no punctuation):\n"""${text}"""\n\nA simple rule-based reader produced this draft; fix anything it got wrong:\n${JSON.stringify(local.event)}\n\nRules: keep the title SHORT (max ~6 words, client short name first); the full original text goes in notes. Match the client to the CLIENTS list (abbreviations like RWS count) and put the specific location (e.g. casino basement 1) plus the client's address in site. Read times like "930am" as 09:30. If no end time, estimate a realistic one from the work. If no date, use today when the start time is still ahead, else the next working day. manpowerRequired = the number of people the text asks for (e.g. "at least 20" -> 20), never less than the people named. Names not in STAFF go in unknownPeople. Give a practical bring list for the actual work.`,
+        `Today is ${today} (${DAY_NAMES[dayOfWeek(today)]}), time now ${fromMin(nowMin)}.\n${scheduleContext(state, today, addDays(today, 14))}\n\nCLIENTS:\n${clientLines(ctx.clients)}\n\nA coordinator typed this (may have typos and no punctuation):\n"""${text}"""\n\nA simple rule-based reader produced this draft; fix anything it got wrong:\n${JSON.stringify(local.event)}\n\nRules: keep the title SHORT (max ~6 words, client short name first); the full original text goes in notes. Match the client to the CLIENTS list (abbreviations like RWS count) and put the specific location (e.g. casino basement 1) plus the client's address in site. Read times like "930am" or "9 30pm" as 09:30 / 21:30. Words like "ends at", "until", "till", "finish by", "done by" give the END time; "start", "from", "arrive", "meet at" give the START time. Never replace a time the text gives with a guess. If only an end time is given, keep it and pick a sensible start. If no end time, estimate a realistic one from the work. If no date, use today when the start time is still ahead, else the next working day. manpowerRequired = the number of people the text asks for (e.g. "at least 20" -> 20), never less than the people named. Names not in STAFF go in unknownPeople. Give a practical bring list for the actual work.`,
         'low',
       );
       const known = new Set(state.staff.map((s) => s.id));
       out.event.assignees = out.event.assignees.filter((id) => known.has(id));
+      // times the coordinator actually typed always win over the model's guess
+      if (local.timesGiven.start) out.event.start = local.event.start;
+      if (local.timesGiven.end) out.event.end = local.event.end;
+      if (out.event.end <= out.event.start) out.event.end = local.event.end;
       out.event.notes = out.event.notes?.includes(text) ? out.event.notes : [text, out.event.notes].filter(Boolean).join('\n');
       return done({ event: out.event, unknownPeople: out.unknownPeople, hints: out.hints });
     },
